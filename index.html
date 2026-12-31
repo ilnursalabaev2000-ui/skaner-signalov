@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Сканер разниц</title>
+<style>
+:root{--bg:#0f1220;--panel:#181c2e;--line:#2a3050;--ink:#eef0f8;--dim:#8e95b5;--g:#3ddc84;--r:#ff6b6b;--o:#ffb347;--b:#5aa9ff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:22px}
+.st{color:var(--dim);font-size:13px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;padding:12px 20px 0}
+.tabs button{background:var(--panel);color:var(--dim);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:15px;cursor:pointer}
+.tabs button.on{background:var(--b);color:#06101f;border-color:var(--b);font-weight:700}
+.filters{display:flex;flex-wrap:wrap;gap:12px;padding:14px 20px;align-items:end}
+label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--dim)}
+input,select{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:16px;width:120px}
+.exs{display:flex;flex-wrap:wrap;gap:6px}
+.exs label{flex-direction:row;align-items:center;gap:5px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:13.5px;color:var(--ink)}
+.exs input{width:auto}
+main{padding:0 20px 40px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{text-align:left;color:var(--dim);font-weight:600;font-size:12.5px;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+tr.row{cursor:pointer}tr.row:hover{background:#1d2238}
+.coin{font-weight:800}
+.pos{color:var(--g);font-weight:700}.neg{color:var(--r);font-weight:700}
+.warn{color:var(--o);font-size:12.5px}
+.tag{display:inline-block;font-size:11.5px;padding:2px 7px;border-radius:6px;background:#232a48;color:var(--dim)}
+.tag.perp{background:#3a2b16;color:var(--o)}
+.empty{color:var(--dim);padding:30px 0;text-align:center}
+.hint{color:var(--dim);font-size:13px;margin:6px 0 12px}
+#modal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;padding:16px;z-index:9}
+#modal.on{display:flex}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;max-width:560px;width:100%;padding:20px;max-height:90vh;overflow:auto}
+.card h2{margin:0 0 6px}
+.kv{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:12px 0}
+.kv b{text-align:right}
+.chk label{flex-direction:row;color:var(--ink);font-size:15px;gap:8px;align-items:flex-start;margin:6px 0}
+.chk input{width:auto;margin-top:3px}
+.btn{background:var(--b);color:#06101f;border:0;border-radius:10px;padding:12px 16px;font-size:15px;font-weight:700;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.row2{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.ok{color:var(--g)}.bad{color:var(--r)}
+.note{background:#1d2238;border:1px solid var(--line);border-radius:12px;padding:12px 14px;color:var(--dim);font-size:13.5px;margin-top:14px}
+</style></head><body>
+
+<header>
+  <h1>Сканер разниц · бесплатно</h1>
+  <div class="st" id="st">загрузка цен…</div>
+</header>
+
+<div class="tabs" id="tabs">
+  <button data-t="spotSpot" class="on">Спот → Спот</button>
+  <button data-t="spotPerp">Спот → Фьючерс</button>
+  <button data-t="funding">Фандинг</button>
+  <button data-t="paper">Бумажный журнал</button>
+  <button data-t="status">Биржи</button>
+</div>
+
+<div class="filters" id="filters">
+  <label>Мин. разница, %<input id="fMin" type="number" step="0.1" value="0.5"></label>
+  <label>Макс. разница, %<input id="fMax" type="number" step="1" value="15"></label>
+  <label>Мин. объём 24ч, $<input id="fVol" type="number" step="10000" value="50000"></label>
+  <label>Моя сумма, $<input id="fSum" type="number" step="10" value="100"></label>
+  <label>Комиссия за сделку, %<input id="fFee" type="number" step="0.01" value="0.1"></label>
+  <label>Монета<input id="fCoin" placeholder="BTC" style="width:100px"></label>
+  <div class="exs" id="exs"></div>
+</div>
+
+<main>
+  <div class="hint" id="hint"></div>
+  <div id="view"></div>
+  <div class="note">Сканер только показывает цены — он не торгует и не знает твоих паролей. Большой процент ≠ прибыль: проверь, что это та же монета, что ввод и вывод открыты и хватает объёма. Это обучение, а не инвестиционный совет.</div>
+</main>
+
+<div id="modal"><div class="card" id="mc"></div></div>
+
+<script>
+{
+const EXS = ['Binance','Bybit','OKX','Gate','KuCoin','MEXC','Bitget'];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let data = null, tab = 'spotSpot';
+let off = new Set(); try { off = new Set(JSON.parse(localStorage.getItem('offEx') || '[]')); } catch (e) {}
+
+$('exs').innerHTML = EXS.map(e => `<label><input type="checkbox" data-ex="${e}" ${off.has(e) ? '' : 'checked'}>${e}</label>`).join('');
+$('exs').addEventListener('change', e => {
+  const ex = e.target.dataset.ex; if (!ex) return;
+  e.target.checked ? off.delete(ex) : off.add(ex);
+  try { localStorage.setItem('offEx', JSON.stringify([...off])); } catch (_) {}
+  render();
+});
+['fMin','fMax','fVol','fSum','fFee','fCoin'].forEach(id => {
+  try { const v = localStorage.getItem('f_' + id); if (v !== null) $(id).value = v; } catch (e) {}
+  $(id).addEventListener('input', () => { try { localStorage.setItem('f_' + id, $(id).value); } catch (e) {} render(); });
+});
+$('tabs').addEventListener('click', e => {
+  const t = e.target.dataset.t; if (!t) return;
+  tab = t; [...$('tabs').children].forEach(b => b.classList.toggle('on', b.dataset.t === t)); render();
+});
+
+const f = (v, d = 2) => Number(v).toLocaleString('ru-RU', { maximumFractionDigits: d, minimumFractionDigits: d });
+const vol = v => v >= 1e6 ? f(v / 1e6, 1) + ' млн' : f(v / 1e3, 0) + ' тыс';
+const price = p => p >= 100 ? f(p, 2) : p >= 1 ? f(p, 4) : Number(p).toPrecision(4);
+
+const legs = o => o.sellKind === 'perp' ? 4 : 2; // спот→фьючерс: вход и выход по 2 сделки
+function flags(o, net) {
+  const w = [];
+  if (o.gross > 5) w.push('большая разница — проверь монету и вывод');
+  if (Math.min(o.buyVol, o.sellVol) < 200000) w.push('мало объёма');
+  if (o.sellKind === 'perp' && o.funding != null && o.funding < 0) w.push('фандинг минус: шорт платит');
+  if (net <= 0) w.push('комиссии съедают всё');
+  return w;
+}
+
+function pairsView(list) {
+  const min = +$('fMin').value, max = +$('fMax').value, mv = +$('fVol').value, sum = +$('fSum').value, fee = +$('fFee').value;
+  const coin = $('fCoin').value.trim().toUpperCase();
+  const rows = list.filter(o => !off.has(o.buyEx) && !off.has(o.sellEx) && o.gross >= min && o.gross <= max &&
+    o.buyVol >= mv && o.sellVol >= mv && (!coin || o.base.includes(coin))).slice(0, 150);
+  if (!rows.length) return '<div class="empty">Сейчас нет связок под твои фильтры. Уменьши «Мин. разница» или «Мин. объём».</div>';
+  window._rows = rows;
+  return `<div class="scroll"><table><thead><tr><th>Монета</th><th>Купить</th><th>Продать</th><th>Разница</th><th>Чистыми*</th><th>На ${f(sum, 0)} $</th><th>Объём 24ч</th><th>Внимание</th></tr></thead><tbody>` +
+    rows.map((o, i) => {
+      const net = o.gross - legs(o) * fee;
+      const w = flags(o, net);
+      return `<tr class="row" data-i="${i}"><td class="coin">${esc(o.base)}</td>
+        <td>${esc(o.buyEx)} <span class="tag">спот</span><br><span class="st">${price(o.ask)}</span></td>
+        <td>${esc(o.sellEx)} <span class="tag ${o.sellKind === 'perp' ? 'perp' : ''}">${o.sellKind === 'perp' ? 'фьючерс' : 'спот'}</span><br><span class="st">${price(o.bid)}</span></td>
+        <td class="pos">${f(o.gross)}%</td><td class="${net > 0 ? 'pos' : 'neg'}">${f(net)}%</td>
+        <td class="${net > 0 ? 'pos' : 'neg'}">${net > 0 ? '+' : ''}${f(sum * net / 100)} $</td>
+        <td class="st">${vol(o.buyVol)} / ${vol(o.sellVol)}</td>
+        <td class="warn">${w.map(esc).join('<br>')}</td></tr>`;
+    }).join('') + '</tbody></table></div><div class="hint">* Чистыми = разница минус торговые комиссии (спот→спот: 2 сделки, спот→фьючерс: 4 сделки). Комиссия за вывод и сеть не учтена.</div>';
+}
+
+function fundingView() {
+  const mv = +$('fVol').value, sum = +$('fSum').value, coin = $('fCoin').value.trim().toUpperCase();
+  const rows = data.funding.filter(r => !off.has(r.ex) && r.vol >= mv && (!coin || r.base.includes(coin))).slice(0, 100);
+  if (!rows.length) return '<div class="empty">Нет данных под фильтры.</div>';
+  return `<div class="scroll"><table><thead><tr><th>Монета</th><th>Биржа</th><th>Фандинг</th><th>Кто платит</th><th>За выплату на ${f(sum, 0)} $</th><th>Объём 24ч</th></tr></thead><tbody>` +
+    rows.map(r => {
+      const p = r.funding * 100;
+      return `<tr><td class="coin">${esc(r.base)}</td><td>${esc(r.ex)}</td><td class="${p >= 0 ? 'pos' : 'neg'}">${f(p, 4)}%</td>
+      <td class="st">${p >= 0 ? 'лонги платят шортам' : 'шорты платят лонгам'}</td>
+      <td class="st">${f(Math.abs(sum * r.funding), 3)} $</td><td class="st">${vol(r.vol)}</td></tr>`;
+    }).join('') + '</tbody></table></div>';
+}
+
+function statusView() {
+  return `<div class="scroll"><table><thead><tr><th>Биржа</th><th>Статус</th><th>Пар</th><th>Ответ</th></tr></thead><tbody>` +
+    Object.entries(data.status).sort().map(([k, s]) => `<tr><td>${esc(k.replace('spot:', 'Спот · ').replace('perp:', 'Фьючерс · '))}</td>
+      <td class="${s.ok ? 'ok' : 'bad'}">${s.ok ? 'на связи' : 'нет связи: ' + esc(s.err)}</td><td>${s.n ?? '—'}</td><td class="st">${s.ms ? s.ms + ' мс' : ''}</td></tr>`).join('') +
+    '</tbody></table></div><div class="hint">Если биржа «нет связи» — она может быть недоступна в твоей стране или временно не отвечает.</div>' +
+    '<div class="row2"><button class="btn" id="tgTest">Проверить Telegram</button><span class="st" id="tgRes"></span></div>';
+}
+
+// ---- бумажный журнал ----
+const J = { get() { try { return JSON.parse(localStorage.getItem('paper') || '[]'); } catch (e) { return []; } },
+            set(v) { try { localStorage.setItem('paper', JSON.stringify(v)); } catch (e) {} } };
+async function getPrice(base, ex, kind) {
+  try { return await (await fetch(`/api/price?base=${encodeURIComponent(base)}&ex=${encodeURIComponent(ex)}&kind=${kind}`)).json(); } catch (e) { return null; }
+}
+async function paperView() {
+  const list = J.get();
+  if (!list.length) return '<div class="empty">Пока пусто. Нажми на любую связку и «Записать на бумаге» — так тренируются без денег.</div>';
+  const fee = +$('fFee').value;
+  const out = [];
+  for (const [i, p] of list.entries()) {
+    let res = '—';
+    if (!p.closed) {
+      const a = await getPrice(p.base, p.buyEx, 'spot'), b = await getPrice(p.base, p.sellEx, p.sellKind);
+      if (a && b) {
+        const qty = p.sum / p.ask;
+        const pnl = qty * (a.bid - p.ask) + qty * (p.bid - b.ask) - p.sum * 4 * fee / 100;
+        p.now = pnl;
+      }
+    }
+    const v = p.closed ? p.result : p.now;
+    if (v != null) res = `<span class="${v >= 0 ? 'pos' : 'neg'}">${v >= 0 ? '+' : ''}${f(v)} $</span>`;
+    out.push(`<tr><td class="st">${esc(new Date(p.t).toLocaleString('ru-RU'))}</td><td class="coin">${esc(p.base)}</td>
+      <td>${esc(p.buyEx)} → ${esc(p.sellEx)} ${p.sellKind === 'perp' ? '<span class="tag perp">фьючерс</span>' : ''}</td>
+      <td>${f(p.gross)}%</td><td>${f(p.sum, 0)} $</td><td>${res}${p.closed ? ' <span class="tag">закрыто</span>' : ''}</td>
+      <td>${p.closed ? '' : `<button class="btn ghost" data-close="${i}">Закрыть</button>`} <button class="btn ghost" data-del="${i}">✕</button></td></tr>`);
+  }
+  const closed = list.filter(p => p.closed), total = closed.reduce((s, p) => s + p.result, 0);
+  return `<div class="hint">Результат «сейчас» = если бы ты закрыл обе сделки по текущим ценам, минус 4 комиссии. Закрытых: ${closed.length}, итог: <b class="${total >= 0 ? 'pos' : 'neg'}">${f(total)} $</b></div>
+    <div class="scroll"><table><thead><tr><th>Когда</th><th>Монета</th><th>Связка</th><th>Вход</th><th>Сумма</th><th>Результат</th><th></th></tr></thead><tbody>${out.join('')}</tbody></table></div>`;
+}
+$('view').addEventListener('click', async e => {
+  if (e.target.id === 'tgTest') {
+    $('tgRes').textContent = 'отправляю…';
+    try { const r = await fetch('/api/test-telegram', { method: 'POST' }); $('tgRes').textContent = r.ok ? 'готово — проверь канал' : 'ошибка: ' + await r.text(); }
+    catch (_) { $('tgRes').textContent = 'нет связи со сканером'; }
+    return;
+  }
+  const c = e.target.dataset.close, d = e.target.dataset.del;
+  if (c !== undefined || d !== undefined) {
+    const list = J.get();
+    if (c !== undefined && list[c] && list[c].now != null) { list[c].closed = true; list[c].result = list[c].now; }
+    if (d !== undefined) list.splice(+d, 1);
+    J.set(list); render(); return;
+  }
+  const tr = e.target.closest('tr.row'); if (tr) openCard(window._rows[+tr.dataset.i]);
+});
+
+function openCard(o) {
+  const sum = +$('fSum').value, fee = +$('fFee').value, net = o.gross - legs(o) * fee;
+  const qty = sum / o.ask;
+  $('mc').innerHTML = `<h2>${esc(o.base)}</h2><div class="st">${o.sellKind === 'perp' ? 'Купить на споте и продать (шорт) на фьючерсе' : 'Купить на одной бирже и продать на другой'}</div>
+    <div class="kv"><span>Купить на ${esc(o.buyEx)} (спот)</span><b>${price(o.ask)} $</b>
+      <span>Продать на ${esc(o.sellEx)} (${o.sellKind === 'perp' ? 'фьючерс' : 'спот'})</span><b>${price(o.bid)} $</b>
+      <span>Монет на ${f(sum, 0)} $</span><b>${f(qty, 4)}</b>
+      <span>Разница</span><b class="pos">${f(o.gross)}%</b>
+      <span>После комиссий (≈)</span><b class="${net > 0 ? 'pos' : 'neg'}">${f(net)}% · ${f(sum * net / 100)} $</b>
+      ${o.funding != null ? `<span>Фандинг на фьючерсе</span><b class="${o.funding >= 0 ? 'pos' : 'neg'}">${f(o.funding * 100, 4)}%</b>` : ''}</div>
+    <b>6 вопросов перед входом</b>
+    <div class="chk">${['Это та же монета на обеих биржах (тот же контракт / сеть)?','Открыт ли ввод и вывод этой монеты на обеих биржах?','Хватит ли покупателей и продавцов на мою сумму (объём, стакан)?','Посчитал ли я все комиссии: торговые, за вывод, за сеть, фандинг?','Знаю ли я, когда выйду — ещё до входа?','Это деньги, которые не жалко потерять?']
+      .map(q => `<label><input type="checkbox">${q}</label>`).join('')}</div>
+    <div class="row2"><button class="btn" id="paperBtn">Записать на бумаге</button><button class="btn ghost" id="closeBtn">Закрыть</button></div>`;
+  $('modal').classList.add('on');
+  $('closeBtn').onclick = () => $('modal').classList.remove('on');
+  $('paperBtn').onclick = () => {
+    const list = J.get(); list.unshift({ t: Date.now(), base: o.base, buyEx: o.buyEx, sellEx: o.sellEx, sellKind: o.sellKind, ask: o.ask, bid: o.bid, gross: o.gross, sum });
+    J.set(list); $('modal').classList.remove('on');
+  };
+}
+$('modal').addEventListener('click', e => { if (e.target.id === 'modal') $('modal').classList.remove('on'); });
+
+const HINTS = {
+  spotSpot: 'Купить монету на одной бирже, перевести и продать на другой. Риск: пока монета едет, разница может исчезнуть.',
+  spotPerp: 'Купить на споте и одновременно продать (шорт) на фьючерсе. Когда цены сойдутся — закрыть обе. Только без большого плеча!',
+  funding: 'Фандинг — плата между лонгами и шортами каждые несколько часов. Плюс = шорт получает деньги.',
+  paper: 'Тренировка без денег: записывай связки и смотри, что бы получилось на самом деле.',
+  status: 'Какие биржи сейчас отвечают.'
+};
+let rendering = false;
+async function render() {
+  if (rendering) return; rendering = true;
+  try {
+    $('hint').textContent = HINTS[tab];
+    $('filters').style.display = tab === 'status' ? 'none' : '';
+    if (!data) { $('view').innerHTML = '<div class="empty">Загружаю цены с бирж… (первый раз до 20 секунд)</div>'; return; }
+    $('view').innerHTML = tab === 'spotSpot' ? pairsView(data.spotSpot) : tab === 'spotPerp' ? pairsView(data.spotPerp)
+      : tab === 'funding' ? fundingView() : tab === 'status' ? statusView() : await paperView();
+  } finally { rendering = false; }
+}
+async function load() {
+  try {
+    const d = await (await fetch('/api/data')).json();
+    if (d.updated) {
+      data = d;
+      const ok = Object.values(d.status).filter(s => s.ok).length;
+      $('st').textContent = `обновлено ${new Date(d.updated).toLocaleTimeString('ru-RU')} · бирж на связи ${ok}/${Object.keys(d.status).length}`;
+      if (!$('modal').classList.contains('on')) render();
+    }
+  } catch (e) { $('st').textContent = 'нет связи со сканером — запущен ли node scanner.js?'; }
+}
+render(); load(); setInterval(load, 10000);
+}
+</script>
+</body></html>

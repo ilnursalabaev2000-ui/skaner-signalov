@@ -1,0 +1,14 @@
+{
+  "port": 3000,
+  "intervalSec": 20,
+  "quote": "USDT",
+  "telegram": {
+    "enabled": false,
+    "botToken": "",
+    "chatId": "",
+    "minNetPercent": 1,
+    "maxNetPercent": 15,
+    "minVolumeUsd": 50000,
+    "repeatMinutes": 30
+  }
+}
